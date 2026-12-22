@@ -72,6 +72,16 @@ time reschedules it. Items repeat with `--every daily|weekly|monthly`. Data stay
   `clawmas-director` skill. Jingle decides which commands to run, in what order, which cameras to use and how long
   each shot is. For example, it triggers the owl's present routine before filming it, and it ends cards on the greeting.
 
+### A stream fix for Nemotron
+
+Nemotron 3.5 via Nebius sends its last reasoning token in the same stream delta as the first word of the answer.
+OpenClaw then sees text, a thinking block, then more text, and joins them with a newline, so WhatsApp got "The du\ncks
+are dancing" and a `MEDIA:` line broke in two. `scripts/stream_fix_proxy.py` is a 100-line local proxy in front of
+Nebius, used only by Jingle's model (provider `nebius-jingle`, base URL `http://127.0.0.1:8793/v1`). From the first
+visible word on, it drops reasoning fields from the stream. Plain Nebius is the fallback if the proxy is down.
+
+    systemd-run --user --unit=clawmas-streamfix python3 scripts/stream_fix_proxy.py
+
 ### Guardrails
 
 WhatsApp messages come from outside, so Jingle can do very little else:
@@ -123,6 +133,7 @@ run_sim.sh                       start Isaac Sim with the room and the director
 scripts/clawmas_scene.py         the room, robots, lights, cameras; serve loop
 scripts/director.py              HTTP control API, robot clocks, greeting, cameras, clip/still rendering
 scripts/puppet.py, duck_gait.py  FK puppets and the MicroDuck walking gait
+scripts/stream_fix_proxy.py      keeps Nemotron's streamed replies in one piece (see above)
 bin/clawmas                      robot room command (Jingle may run this and bin/tracker, nothing else)
 bin/tracker                      work tracker: items, reminders as OpenClaw cron jobs, agenda, Santa's-list board
 workspace/                       Jingle: AGENTS.md, SOUL.md, IDENTITY.md, TOOLS.md, skills/clawmas-director, skills/work-tracker

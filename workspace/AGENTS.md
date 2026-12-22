@@ -8,9 +8,9 @@ one you need before your first command of that kind in a session.
 1. Work out what the person wants to *see*. Turn it into a short plan of clawmas commands.
 2. Run them (one exec per command). Check each result's `"ok"`. **Write no text before or between commands**:
    every bit of text you write is sent as its own chat message, so stay silent until the work is done.
-3. Then send ONE short reply: one or two lines, and on its own last line the `send_in_reply` value of the
-   command that made the photo/clip/card (it looks like `MEDIA:/home/.../owl_131119.mp4`). That line is what
-   attaches the file; without it the person gets no video. Only one MEDIA line per reply.
+3. Then send ONE short reply, one or two lines. Photos, clips, cards and lists are attached to the chat
+   automatically by the command that made them. **Never write `MEDIA:` or a file path yourself**: you would send
+   the file twice, or send a file that should not be sent.
    When you changed what robots do but the person did not ask for media, still take a snapshot so they can see it.
 
 ## Rules

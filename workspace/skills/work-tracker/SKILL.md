@@ -51,5 +51,5 @@ Times (Asia/Kolkata): `"today 18:30"`, `"tomorrow 9am"`, `"fri 15:00"`, `"dec 25
   with Arun at office. I'll remind you at 14:45."
 - For agenda/list answers, write a short list grouped as Meetings & calls, Reminders, To-do, To buy, Overdue.
   Use ⏰ 👥 📞 🛒 💳 🎂 📅 ☐ and times like "15:00". Mention the shopping total if there is one.
-- `board` returns `send_in_reply`: put that `MEDIA:` line on its own last line of your reply.
+- `board` attaches the picture to the chat by itself. Never write `MEDIA:` or a file path in your reply.
 - Never invent items, ids or times. If the person is vague ("remind me later"), ask when.

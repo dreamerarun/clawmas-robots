@@ -109,5 +109,10 @@ if __name__ == "__main__":
     out = Path(sys.argv[1])
     tok = json.load(open(Path.home() / ".openclaw" / "openclaw.json"))["gateway"]["auth"]["token"]
     session = sys.argv[2] if len(sys.argv) > 2 else "agent:clawmas:demo"
-    only = [int(x) for x in sys.argv[3].split(",")] if len(sys.argv) > 3 else None
+    only = None
+    if len(sys.argv) > 3:
+        if sys.argv[3].endswith(".json"):            # a different conversation script
+            MESSAGES[:] = json.loads(Path(sys.argv[3]).read_text())
+        else:
+            only = [int(x) for x in sys.argv[3].split(",")]
     asyncio.run(main(out, session, tok, only))

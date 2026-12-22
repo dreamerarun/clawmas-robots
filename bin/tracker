@@ -16,7 +16,7 @@
   tracker now                               current date and time (Asia/Kolkata)
 
 WHEN: "2026-12-23 17:00", "today 18:30", "tomorrow 9am", "fri 15:00", "dec 25 10:00", "17:00", "+30m", "+2h", "+1d".
-Every command prints JSON. A picture to send comes back as "send_in_reply": "MEDIA:/path".
+Every command prints JSON. A picture is also printed as a MEDIA:/path line, which OpenClaw attaches to the chat.
 Reminders are OpenClaw cron jobs: when one fires, Jingle messages the owner on WhatsApp.
 """
 from __future__ import annotations
@@ -229,7 +229,9 @@ def schedule(it) -> str | None:
     out = p.stdout[p.stdout.find("{"):] if "{" in p.stdout else ""
     try:
         j = json.loads(out)
-        return j.get("id") or j.get("job", {}).get("id")
+        jid = j.get("id") or j.get("job", {}).get("id")
+        log(cron="add", at=iso(w), item=it["id"], to="whatsapp")
+        return jid
     except Exception:  # noqa: BLE001
         raise RuntimeError(f"could not create the reminder: {(p.stderr or p.stdout)[-300:]}")
 
@@ -378,7 +380,7 @@ def board(d, when="week", room=False):
                     res["in_room"] = True
         except Exception as e:  # noqa: BLE001
             res["room_error"] = f"robot room not reachable ({e}); sending the plain list"
-    res["send_in_reply"] = "MEDIA:" + res["file"]
+    res["media"] = res["file"]
     return res
 
 
@@ -405,6 +407,19 @@ def digest(d, at: str):
     return {"ok": True, "digest": f"every day at {c[0]:02d}:{c[1]:02d}", "cron_id": d["digest"]}
 
 
+# ------------------------------------------------------------------ log (what Jingle ran; used by the demo's command feed)
+LOG = ROOT / "logs" / "tracker.jsonl"
+
+
+def log(**kw):
+    try:
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(LOG, "a") as f:
+            f.write(json.dumps({"ts": time.strftime("%Y-%m-%d %H:%M:%S"), **kw}, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
 # ------------------------------------------------------------------ main
 def main():
     ap = argparse.ArgumentParser(prog="tracker", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -419,6 +434,7 @@ def main():
     ap.add_argument("--room", action="store_true")
     a = ap.parse_args()
     c, x = a.cmd.lower(), a.args
+    log(argv=sys.argv[1:])
     out = {"ok": True}
     if c == "now":
         out["now"] = now().strftime("%a %d %b %Y %H:%M %Z")
@@ -520,6 +536,8 @@ def main():
     else:
         raise ValueError(f"unknown command {c!r}; see tracker --help")
     print(json.dumps(out, indent=1, ensure_ascii=False))
+    if out.get("media"):            # OpenClaw attaches files named on a MEDIA: line of a tool's output
+        print(f"MEDIA:{out['media']}")
 
 
 if __name__ == "__main__":

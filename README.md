@@ -86,7 +86,7 @@ visible word on, it drops reasoning fields from the stream. Plain Nebius is the 
 
 WhatsApp messages come from outside, so Jingle can do very little else:
 
-- `tools.allow`: `read` (workspace only), `exec`, `image`, `cron`, `session_status`. Write, edit, browser,
+- `tools.allow`: `read` (workspace only), `exec`, `image`, `session_status`. Write, edit, browser,
   web and gateway tools are denied.
 - Exec approvals: `security: allowlist`, `askFallback: deny`, and the allowlist holds exactly two binaries,
   `bin/clawmas` and `bin/tracker`.
@@ -108,8 +108,8 @@ bin/clawmas status      # check it answers
 # 3. add the agent and lock it down
 openclaw agents add clawmas --workspace "$PWD/workspace" --non-interactive
 #    then in ~/.openclaw/openclaw.json, on the clawmas entry of agents.list:
-#      "tools": {"allow": ["read","exec","image","cron","session_status"],
-#                "deny": ["write","edit","apply_patch","process","browser","gateway","canvas","nodes","web_fetch","web_search"],
+#      "tools": {"allow": ["read","exec","image","session_status"],
+#                "deny": ["write","edit","apply_patch","process","browser","gateway","canvas","nodes","web_fetch","web_search","cron"],
 #                "fs": {"workspaceOnly": true}, "exec": {"security": "allowlist", "ask": "off"}}
 #    and in ~/.openclaw/exec-approvals.json:
 #      "agents": {"clawmas": {"security": "allowlist", "ask": "off", "askFallback": "deny",

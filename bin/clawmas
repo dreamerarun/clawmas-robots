@@ -8,13 +8,13 @@
   clawmas star on|off        clawmas fire on|off
   clawmas greeting "Merry Christmas, Amma!" [--sub "love, Kabilan"]
   clawmas camera wide|low|orbit|tour|tree|ducks|kiwi|wagon|owl|reachy|fireplace|greeting
-  clawmas snapshot [camera]                   -> attaches the file (MEDIA: line)
-  clawmas clip [camera] [--seconds 6]         -> attaches the file (MEDIA: line)
+  clawmas snapshot [camera]                   -> JSON with send_in_reply
+  clawmas clip [camera] [--seconds 6]         -> JSON with send_in_reply
   clawmas card "ducks:4,owl:6,greeting:3" [--title "Merry Christmas"] -> one video with music
   clawmas preset normal|party|silent
   clawmas log [n]                             last n commands the room received
 
-Every command prints JSON; a photo/clip/card is also printed as a MEDIA:<path> line, which OpenClaw attaches to the chat.
+Every command prints JSON. For a photo/clip/card, "send_in_reply" holds the MEDIA:<path> line for your reply.
 """
 from __future__ import annotations
 
@@ -48,10 +48,11 @@ def call(cmd: dict | None = None, timeout=900):
 
 
 def out(res: dict):
-    print(json.dumps(res, indent=1))
     if res.get("ok") and res.get("file") and "/greetings/" not in res["file"] and Path(res["file"]).suffix in (".mp4", ".jpg", ".png"):
-        # OpenClaw attaches files named on a MEDIA: line of a tool's output to the chat by itself
-        print(f"MEDIA:{res['file']}")
+        # the agent copies this into its final reply: then the file arrives with the answer on every channel
+        # (WhatsApp and the Control UI), exactly once
+        res["send_in_reply"] = "MEDIA:" + res["file"]
+    print(json.dumps(res, indent=1))
     return 0 if res.get("ok") else 1
 
 

@@ -10,9 +10,7 @@ The room is a ray-traced NVIDIA Isaac Sim 5.1 scene running on this computer. Yo
 
     /home/zeux/clawmas-robots/bin/clawmas <what> [args]
 
-Every call prints JSON (check `"ok"`). Calls that make a photo or video also print a `MEDIA:` line, and OpenClaw
-attaches that file to the chat by itself. Never write `MEDIA:` or a file path in your reply. Write no text
-between commands, and reply once at the end.
+Every call prints JSON (check `"ok"`). Write no text between commands, and reply once at the end. Photos, clips, cards and lists come back from the command as `"send_in_reply": "MEDIA:/…"`. To send one, put that exact value on its own last line of your reply. Copy it character for character from a command you ran in this turn. Never write a `MEDIA:` line from scratch, never point one at any other file, and when no command returned `send_in_reply`, write no `MEDIA:` line at all. One `MEDIA:` line per reply.
 
 ## The cast
 

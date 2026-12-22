@@ -16,7 +16,7 @@
   tracker now                               current date and time (Asia/Kolkata)
 
 WHEN: "2026-12-23 17:00", "today 18:30", "tomorrow 9am", "fri 15:00", "dec 25 10:00", "17:00", "+30m", "+2h", "+1d".
-Every command prints JSON. A picture is also printed as a MEDIA:/path line, which OpenClaw attaches to the chat.
+Every command prints JSON. A picture to send comes back as "send_in_reply": "MEDIA:/path".
 Reminders are OpenClaw cron jobs: when one fires, Jingle messages the owner on WhatsApp.
 """
 from __future__ import annotations
@@ -380,7 +380,7 @@ def board(d, when="week", room=False):
                     res["in_room"] = True
         except Exception as e:  # noqa: BLE001
             res["room_error"] = f"robot room not reachable ({e}); sending the plain list"
-    res["media"] = res["file"]
+    res["send_in_reply"] = "MEDIA:" + res["file"]
     return res
 
 
@@ -434,6 +434,8 @@ def main():
     ap.add_argument("--room", action="store_true")
     a = ap.parse_args()
     c, x = a.cmd.lower(), a.args
+    if c in ("done", "undo", "cancel", "delete"):          # accept "5 6 7", "5,6,7" or "#5" as well
+        x = [t.lstrip("#") for arg in x for t in re.split(r"[\s,]+", arg) if t.strip("#")]
     log(argv=sys.argv[1:])
     out = {"ok": True}
     if c == "now":
@@ -536,8 +538,6 @@ def main():
     else:
         raise ValueError(f"unknown command {c!r}; see tracker --help")
     print(json.dumps(out, indent=1, ensure_ascii=False))
-    if out.get("media"):            # OpenClaw attaches files named on a MEDIA: line of a tool's output
-        print(f"MEDIA:{out['media']}")
 
 
 if __name__ == "__main__":

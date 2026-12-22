@@ -431,6 +431,9 @@ class Director:
         from PIL import Image
         prev = self.view
         self.set_view(cam)
+        if cam == "owl" and self.mode["owl"] == "show":     # a still of the routine: catch it holding the presents up
+            self.clock["owl"] = 21.8
+            self.tick(0.0)
         self.update_camera(0.0)
         rp, an = self._render_product(w, h)
         try:

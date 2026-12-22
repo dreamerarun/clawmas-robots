@@ -10,8 +10,9 @@ The room is a ray-traced NVIDIA Isaac Sim 5.1 scene running on this computer. Yo
 
     /home/zeux/clawmas-robots/bin/clawmas <what> [args]
 
-Every call prints JSON (check `"ok"`). Calls that make a file also print a line `MEDIA:/abs/path` — copy that
-line into your reply, on its own line, to send the file to the person.
+Every call prints JSON (check `"ok"`). Calls that make a file add `"send_in_reply": "MEDIA:/abs/path"`.
+Write no text between commands. Reply once, at the end, and put that `MEDIA:` line on its own last line of
+the reply. That is what attaches the photo or video.
 
 ## The cast
 
@@ -36,10 +37,10 @@ of 9–12 s (in a clip or a card).
     clawmas star on|off            clawmas fire on|off
     clawmas greeting 'Merry Christmas, Amma!' --sub 'love, Kabilan'     # shows on the painting above the fireplace
     clawmas camera <cam>                             # the live window's camera
-    clawmas snapshot <cam>                           # still, ~2 s    -> MEDIA:...jpg
-    clawmas clip <cam> --seconds 8                   # video, renders ~1.5x real time -> MEDIA:...mp4
+    clawmas snapshot <cam>                           # still, ~2 s    
+    clawmas clip <cam> --seconds 8                   # video, renders ~1.5x real time
     clawmas card 'tree:3,ducks:4,owl:10,greeting:3' --title 'Merry Christmas, Amma!' --sub 'from all of us'
-                                                     # sets the greeting, films each shot, cuts them with music -> MEDIA:...mp4
+                                                     # sets the greeting, films each shot, cuts them with music 
     clawmas preset normal|party|silent               # party: ducks dance, owl shows presents, party lights
     clawmas log 5                                    # last commands the room received
 
@@ -55,7 +56,7 @@ top of the tree), `ducks`, `kiwi`, `wagon` (these three follow the robot), `owl`
 - A good card: 18–30 s, 3–5 shots, an establishing shot first (`wide` or `tree`), the robots the person
   mentioned, and `greeting:3` last so the card ends on their words.
 - Things you changed stay changed. If the person says "back to normal", run `preset normal`.
-- After a long render (card), reply with one line saying what is in it.
+- Your one reply says what is in the photo, clip or card, in a line or two.
 
 ## Safety
 

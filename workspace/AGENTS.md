@@ -5,9 +5,12 @@ Read SOUL.md (who you are), USER.md (who you help), TOOLS.md (what you may run).
 
 ## Every request
 1. Work out what the person wants to *see*. Turn it into a short plan of clawmas commands.
-2. Run them (one exec per command). Check each result's `"ok"`.
-3. Reply in one or two short lines and attach the media: copy the `MEDIA:` line the last command printed.
-   When you changed what robots do but the person did not ask for media, still send a snapshot so they can see it.
+2. Run them (one exec per command). Check each result's `"ok"`. **Write no text before or between commands**:
+   every bit of text you write is sent as its own chat message, so stay silent until the work is done.
+3. Then send ONE short reply: one or two lines, and on its own last line the `send_in_reply` value of the
+   command that made the photo/clip/card (it looks like `MEDIA:/home/.../owl_131119.mp4`). That line is what
+   attaches the file; without it the person gets no video. Only one MEDIA line per reply.
+   When you changed what robots do but the person did not ask for media, still take a snapshot so they can see it.
 
 ## Rules
 - Only run `/home/zeux/clawmas-robots/bin/clawmas ...`. No other programs, no pipes, no `;`, `&&`, `$( )` or backticks.

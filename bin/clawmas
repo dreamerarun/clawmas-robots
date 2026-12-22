@@ -8,13 +8,13 @@
   clawmas star on|off        clawmas fire on|off
   clawmas greeting "Merry Christmas, Amma!" [--sub "love, Kabilan"]
   clawmas camera wide|low|orbit|tour|tree|ducks|kiwi|wagon|owl|reachy|fireplace|greeting
-  clawmas snapshot [camera]                   -> prints MEDIA:/path.jpg
-  clawmas clip [camera] [--seconds 6]         -> prints MEDIA:/path.mp4
-  clawmas card "ducks:4,owl:6,greeting:3" [--title "Merry Christmas"] -> one video with music, MEDIA:/path.mp4
+  clawmas snapshot [camera]                   -> JSON with send_in_reply
+  clawmas clip [camera] [--seconds 6]         -> JSON with send_in_reply
+  clawmas card "ducks:4,owl:6,greeting:3" [--title "Merry Christmas"] -> one video with music
   clawmas preset normal|party|silent
   clawmas log [n]                             last n commands the room received
 
-Every command prints JSON; files to send back are printed on their own line as MEDIA:<path>.
+Every command prints JSON. For a photo/clip/card, "send_in_reply" holds the MEDIA:<path> line to put in your reply.
 """
 from __future__ import annotations
 
@@ -48,9 +48,10 @@ def call(cmd: dict | None = None, timeout=900):
 
 
 def out(res: dict):
-    print(json.dumps(res, indent=1))
     if res.get("ok") and res.get("file") and "/greetings/" not in res["file"] and Path(res["file"]).suffix in (".mp4", ".jpg", ".png"):
-        print(f"MEDIA:{res['file']}")
+        # not printed as a MEDIA line: the agent attaches it to its final reply, so the file arrives with the answer
+        res["send_in_reply"] = "MEDIA:" + res["file"]
+    print(json.dumps(res, indent=1))
     return 0 if res.get("ok") else 1
 
 

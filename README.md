@@ -103,14 +103,18 @@ openclaw agents add clawmas --workspace "$PWD/workspace" --non-interactive
 #                "fs": {"workspaceOnly": true}, "exec": {"security": "allowlist", "ask": "off"}}
 #    and in ~/.openclaw/exec-approvals.json:
 #      "agents": {"clawmas": {"security": "allowlist", "ask": "off", "askFallback": "deny",
-#                 "allowlist": [{"pattern": "/abs/path/to/clawmas-robots/bin/clawmas"}]}}
+#                 "allowlist": [{"pattern": "/abs/path/to/clawmas-robots/bin/clawmas"},
+#                               {"pattern": "/abs/path/to/clawmas-robots/bin/tracker"}]}}
+#    and "thinkingDefault": "low" on the clawmas agent (cleaner, faster chat replies)
 # 4. route your WhatsApp to Jingle
 openclaw channels login --channel whatsapp
 openclaw agents bind --agent clawmas --bind whatsapp
 openclaw gateway restart
 ```
 
-The skill and `TOOLS.md` use the absolute path `/home/zeux/clawmas-robots/bin/clawmas`. Change it if you clone elsewhere.
+The skills, `TOOLS.md` and the tracker's reminder prompts use absolute paths under `/home/zeux/clawmas-robots/`.
+Change them if you clone elsewhere. Reminders go to the first number in `channels.whatsapp.allowFrom`, or to
+`TRACKER_OWNER` if set.
 
 ## Files
 

@@ -34,6 +34,18 @@ You tell Jingle what you want to see, and it turns that into a performance:
 Every photo, clip and card is rendered by Isaac Sim at the moment you ask for it and sent back into the same chat.
 Nothing is pre-recorded.
 
+**Jingle is also my personal elf for real work.** In the same chat I can write things like:
+
+> **me:** meeting with Arun tomorrow 3pm at the office about the AGV, buy 2 STS3215 servos at 1200 each from Robu, and remind me to pay the internet bill on Dec 28 at 10am
+> **Jingle:** 👥 AGV meeting: tomorrow 15:00 with Arun at the office. I'll nudge you at 14:45.
+> 🛒 2 × STS3215 servos at ₹1200 each from Robu (₹2400 total).
+> ⏰ Pay the internet bill: Mon 28 Dec 10:00. I'll remind you then.
+
+It tracks to-dos, reminders, meetings, calls, purchases, bills, birthdays and events. It answers "what's on
+tomorrow?" and "what's on my shopping list?", marks things done, moves them, and **messages me on WhatsApp when
+something is due**. "Show my list" makes the robot room hang **Santa's list** on the painting above the fireplace
+and sends me the photo.
+
 ## Demo
 
 {% embed YOUR_VIDEO_URL %}
@@ -84,7 +96,13 @@ it is allowed to. Some of the craft that went into it:
   first. The cut to the ducks camera hides the jump.
 - **`clawmas card`** films a shot list and cuts it together with crossfades and an original music track.
 
-**The bridge is one command.** `bin/clawmas` uses only the Python standard library. It prints JSON for the agent to
+**Reminders are OpenClaw cron jobs.** `bin/tracker` stores items locally. When an item has a time, it creates a
+one-shot `openclaw cron add --at …` job for Jingle: 15 min before meetings, 5 before calls, on time for reminders.
+When the job fires, OpenClaw wakes Jingle in an isolated session and Jingle writes the reminder to my WhatsApp. Marking
+an item done or cancelling it removes the job, and editing the time reschedules it. A daily digest
+("every morning at 8") is a recurring cron job.
+
+**The robot bridge is one command.** `bin/clawmas` uses only the Python standard library. It prints JSON for the agent to
 read, plus a `MEDIA:/path` line, which OpenClaw turns into an attachment in the chat, whichever channel it is.
 
 **Guardrails, because the input is a chat app:**
@@ -92,7 +110,7 @@ read, plus a `MEDIA:/path` line, which OpenClaw turns into an attachment in the 
 - Jingle's tools are restricted to `read` (workspace only), `exec`, `image`, `cron` and `session_status`. Write,
   edit, browser, web and gateway tools are denied.
 - The exec approvals for the `clawmas` agent use `security: allowlist` with `askFallback: deny`. The allowlist
-  holds exactly one binary: `bin/clawmas`.
+  holds exactly two binaries: `bin/clawmas` and `bin/tracker`.
 - WhatsApp DMs are allowlisted to my own number.
 - The director only listens on 127.0.0.1 and clamps everything: clips to 20 s, cards to 40 s, greetings to 80
   characters, speeds to 0.1–3×.

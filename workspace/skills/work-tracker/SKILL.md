@@ -34,6 +34,10 @@ Times (Asia/Kolkata): `"today 18:30"`, `"tomorrow 9am"`, `"fri 15:00"`, `"dec 25
     tracker add reminder 'Take the parcel to the post office' --due 'today 17:00'
     tracker add bill 'Internet bill' --due 'dec 28' --price 999 --every monthly
 
+Always `tracker add` for anything with a time, including "remind me in 5 minutes" (`--due '+5m'`). The tracker
+makes the reminder itself. Never create cron jobs any other way, or "done"/"cancel" cannot remove them.
+Use `--due` for the time (not `--when`). For purchases give the per-item `--price` and `--qty` separately.
+
 ## Answering questions and updating
 
     tracker agenda today|tomorrow|week     # "what's on today?", "my week"
@@ -42,7 +46,7 @@ Times (Asia/Kolkata): `"today 18:30"`, `"tomorrow 9am"`, `"fri 15:00"`, `"dec 25
     tracker done 4 7                       # "done with the vendor call": find its id with list first
     tracker edit 3 --due 'fri 11:00'       # "move the review to Friday 11"
     tracker cancel 5 / tracker delete 5
-    tracker board week --room              # "show my list": Santa's list on the robot room's painting, as a photo
+    tracker board week --room              # "show my list" / "show me my list": ALWAYS this (the photo), plus a short text summary
     tracker digest 08:00                   # "send me my agenda every morning at 8" (or: tracker digest off)
 
 ## Replying

@@ -434,6 +434,8 @@ def main():
     ap.add_argument("--room", action="store_true")
     a = ap.parse_args()
     c, x = a.cmd.lower(), a.args
+    if c in ("add", "edit") and a.when and not a.due:        # models often write --when for the due time
+        a.due, a.when = a.when, None
     if c in ("done", "undo", "cancel", "delete"):          # accept "5 6 7", "5,6,7" or "#5" as well
         x = [t.lstrip("#") for arg in x for t in re.split(r"[\s,]+", arg) if t.strip("#")]
     log(argv=sys.argv[1:])

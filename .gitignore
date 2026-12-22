@@ -1,0 +1,9 @@
+assets
+logs/
+demo/run*/
+demo/*.mp4
+workspace/.openclaw/
+workspace/memory/
+__pycache__/
+*.pyc
+scenes/

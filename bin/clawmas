@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""clawmas: talk to the Christmas robot room (Isaac Sim) running on this machine.
+
+  clawmas status                              what every robot, the lights and the camera are doing
+  clawmas robot ducks dance|walk|stop         also: kiwi drive|stop, wagon drive|stop, reachy sing|stop,
+                                              owl show|loop|idle, all go|stop   [--speed 0.1..3]
+  clawmas lights auto|chase|twinkle|breathe|party|off
+  clawmas star on|off        clawmas fire on|off
+  clawmas greeting "Merry Christmas, Amma!" [--sub "love, Kabilan"]
+  clawmas camera wide|low|orbit|tour|tree|ducks|kiwi|wagon|owl|reachy|fireplace|greeting
+  clawmas snapshot [camera]                   -> prints MEDIA:/path.jpg
+  clawmas clip [camera] [--seconds 6]         -> prints MEDIA:/path.mp4
+  clawmas card "ducks:4,owl:6,greeting:3" [--title "Merry Christmas"] -> one video with music, MEDIA:/path.mp4
+  clawmas preset normal|party|silent
+  clawmas log [n]                             last n commands the room received
+
+Every command prints JSON; files to send back are printed on their own line as MEDIA:<path>.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+URL = os.environ.get("CLAWMAS_URL", "http://127.0.0.1:8790")
+MUSIC = ROOT / "media" / "music.m4a"
+OUT_DIR = Path(os.environ.get("CLAWMAS_OUT", Path.home() / ".openclaw" / "media" / "clawmas"))
+
+
+def call(cmd: dict | None = None, timeout=900):
+    try:
+        if cmd is None:
+            req = urllib.request.Request(URL + "/status")
+        else:
+            req = urllib.request.Request(URL + "/cmd", data=json.dumps(cmd).encode(),
+                                         headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.URLError as e:
+        return {"ok": False, "error": f"the robot room is not running ({e.reason}). Start it with {ROOT}/run_sim.sh"}
+
+
+def out(res: dict):
+    print(json.dumps(res, indent=1))
+    if res.get("ok") and res.get("file") and "/greetings/" not in res["file"] and Path(res["file"]).suffix in (".mp4", ".jpg", ".png"):
+        print(f"MEDIA:{res['file']}")
+    return 0 if res.get("ok") else 1
+
+
+def card(spec: str, title: str | None, sub: str | None):
+    shots = []
+    for part in spec.split(","):
+        cam, _, secs = part.strip().partition(":")
+        shots.append((cam.strip(), float(secs or 4)))
+    if sum(s for _, s in shots) > 40:
+        return {"ok": False, "error": "a card is at most 40 seconds in total"}
+    if title:
+        r = call({"action": "greeting", "text": title, "sub": sub or ""})
+        if not r.get("ok"):
+            return r
+    files = []
+    for cam, secs in shots:
+        r = call({"action": "clip", "camera": cam, "seconds": secs})
+        if not r.get("ok"):
+            return r
+        files.append(r["file"])
+    dst = OUT_DIR / "cards" / f"card_{time.strftime('%Y%m%d_%H%M%S')}.mp4"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    total = sum(s for _, s in shots)
+    inputs, chains = [], []
+    for i, f in enumerate(files):
+        inputs += ["-i", f]
+        fade = f"fade=t=in:st=0:d=0.35,fade=t=out:st={shots[i][1] - 0.35:.2f}:d=0.35"
+        chains.append(f"[{i}:v]{fade},setsar=1[v{i}]")
+    concat = "".join(f"[v{i}]" for i in range(len(files))) + f"concat=n={len(files)}:v=1:a=0[v]"
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", *inputs]
+    fc = ";".join(chains + [concat])
+    if MUSIC.exists():
+        cmd += ["-i", str(MUSIC)]
+        fc += f";[{len(files)}:a]atrim=0:{total:.2f},afade=t=out:st={max(0, total - 1.5):.2f}:d=1.5[a]"
+        cmd += ["-filter_complex", fc, "-map", "[v]", "-map", "[a]", "-c:a", "aac", "-b:a", "160k"]
+    else:
+        cmd += ["-filter_complex", fc, "-map", "[v]"]
+    cmd += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+            str(dst)]
+    p = subprocess.run(cmd, capture_output=True, text=True)
+    if p.returncode != 0:
+        return {"ok": False, "error": "ffmpeg: " + p.stderr[-400:]}
+    return {"ok": True, "file": str(dst), "shots": shots, "seconds": total, "music": MUSIC.exists()}
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="clawmas", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("what")
+    ap.add_argument("args", nargs="*")
+    ap.add_argument("--speed", type=float)
+    ap.add_argument("--seconds", type=float, default=6.0)
+    ap.add_argument("--sub", default="")
+    ap.add_argument("--title")
+    a = ap.parse_args()
+    w, x = a.what.lower(), a.args
+    if w == "status":
+        return out(call())
+    if w == "robot":
+        if not x:
+            ap.error("clawmas robot <name> [mode]")
+        return out(call({"action": "robot", "name": x[0], "mode": x[1] if len(x) > 1 else None, "speed": a.speed}))
+    if w == "lights":
+        return out(call({"action": "lights", "mode": x[0] if x else "auto"}))
+    if w in ("star", "fire"):
+        return out(call({"action": w, "on": (x[0] if x else "on").lower() in ("on", "true", "1", "yes")}))
+    if w == "greeting":
+        return out(call({"action": "greeting", "text": " ".join(x), "sub": a.sub}))
+    if w == "camera":
+        return out(call({"action": "camera", "name": x[0] if x else "wide"}))
+    if w == "snapshot":
+        return out(call({"action": "snapshot", "camera": x[0] if x else None}))
+    if w == "clip":
+        return out(call({"action": "clip", "camera": x[0] if x else None, "seconds": a.seconds}))
+    if w == "preset":
+        return out(call({"action": "preset", "name": x[0] if x else "normal"}))
+    if w == "reset":
+        return out(call({"action": "reset"}))
+    if w == "card":
+        return out(card(x[0] if x else "wide:4,ducks:4,owl:6,greeting:3", a.title, a.sub))
+    if w == "log":
+        n = int(x[0]) if x else 10
+        f = ROOT / "logs" / "director.jsonl"
+        lines = f.read_text().splitlines()[-n:] if f.exists() else []
+        print("\n".join(lines) or "no commands yet")
+        return 0
+    ap.error(f"unknown command {w}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

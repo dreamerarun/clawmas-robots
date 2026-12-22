@@ -99,7 +99,7 @@ WhatsApp messages come from outside, so Jingle can do very little else:
 Needs: Linux, an RTX GPU, Isaac Sim 5.1 (`~/isaacsim` or `$ISAACSIM_ROOT`), OpenClaw (tested on 2026.5.7), ffmpeg.
 
 ```bash
-git clone <this repo> ~/clawmas-robots && cd ~/clawmas-robots
+git clone https://github.com/dreamerarun/clawmas-robots ~/clawmas-robots && cd ~/clawmas-robots
 # 1. assets: the room's assets come from the Christmas-robots scene (NVIDIA SimReady / Vegetation / Isaac 6.3
 #    MicroDuck, LeKiwi, Reachy Mini, reBot, Cosmo Owl). Put them (or a symlink) at ./assets
 # 2. start the room (GUI on the desktop, or --headless)

@@ -133,7 +133,7 @@ from a chat message.
 
 ## Setup
 
-Repo: **YOUR_REPO_URL**. The README has the full setup. In short:
+Repo: **https://github.com/dreamerarun/clawmas-robots**. The README has the full setup. In short:
 
 ```bash
 ./run_sim.sh                                   # the room + director API (Isaac Sim 5.1, RTX GPU)

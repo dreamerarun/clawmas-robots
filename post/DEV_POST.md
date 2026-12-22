@@ -56,7 +56,7 @@ it schedules. Right: the chat. Waiting time is sped up, and the speed is labelle
 
 1. **Robots** (0:05): a photo of the room, dancing ducks, party lights and the owl's present show, a Christmas card for
    my mom (shown full screen afterwards), and Jingle refusing to read my SSH key.
-2. **Work list** (2:30): three items from one message, with reminders scheduled as OpenClaw cron jobs, then "what's on
+2. **Work list** (2:25): three items from one message, with reminders scheduled as OpenClaw cron jobs, then "what's on
    tomorrow and on my shopping list?", "show my list" (Santa's list in the room), and "done with the vendor call".
 
 The same agent answers on WhatsApp. Reminders arrive there when they're due.

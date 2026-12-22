@@ -59,7 +59,10 @@ it schedules. Right: the chat. Waiting time is sped up, and the speed is labelle
 2. **Work list** (2:25): three items from one message, with reminders scheduled as OpenClaw cron jobs, then "what's on
    tomorrow and on my shopping list?", "show my list" (Santa's list in the room), and "done with the vendor call".
 
-The same agent answers on WhatsApp. Reminders arrive there when they're due.
+The same agent answers on WhatsApp. Here it is driven from my phone. The chat is redrawn from the gateway log
+next to the live sim, and my private to-dos are blurred:
+
+{% embed https://youtu.be/ek57S3PKVG0 %}
 
 ## How I Built It
 

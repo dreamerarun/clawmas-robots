@@ -50,10 +50,16 @@ and sends me the photo.
 
 {% embed YOUR_VIDEO_URL %}
 
-The video is one real, unscripted session in the OpenClaw Control UI chat. Left: the live Isaac Sim window, whose viewport follows the camera
-Jingle is filming with, and a feed of every command Jingle ran. Right: the chat. While Jingle renders, the video is
-sped up, and the speed is labelled on screen. It ends with the Christmas card exactly as it arrived in the chat, and
-with Jingle refusing to read my SSH key.
+The video shows two real, unscripted sessions in the OpenClaw Control UI chat. Left: the live Isaac Sim window, whose
+viewport follows the camera Jingle is filming with, and a feed of every command Jingle ran, including the cron jobs
+it schedules. Right: the chat. Waiting time is sped up, and the speed is labelled on screen.
+
+1. **Robots** (0:05): a photo of the room, dancing ducks, party lights and the owl's present show, a Christmas card for
+   my mom (shown full screen afterwards), and Jingle refusing to read my SSH key.
+2. **Work list** (2:30): three items from one message, with reminders scheduled as OpenClaw cron jobs, then "what's on
+   tomorrow and on my shopping list?", "show my list" (Santa's list in the room), and "done with the vendor call".
+
+The same agent answers on WhatsApp. Reminders arrive there when they're due.
 
 ## How I Built It
 

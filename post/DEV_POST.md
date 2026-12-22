@@ -1,164 +1,156 @@
----
-title: Clawmas Robots: I text a room full of robots and they put on a show
-published: false
-tags: devchallenge, openclawchallenge, robotics, ai
----
+<!--
+DEV editor fields
+  Title: Clawmas Robots: I text a room full of robots, and they perform (and keep my to-do list)
+  Tags:  devchallenge, openclawchallenge, robotics, ai
+  Cover image: post/cover.jpg
+Paste everything below this comment into the editor body.
+-->
 
 *This is a submission for the [OpenClaw Challenge: Round 2](https://dev.to/challenges/openclaw-2026-12-16).*
 
-## What I Built
+## What it does
 
-**Clawmas Robots** gives a Christmas living room full of robots its own stage manager: an OpenClaw agent called
-**Jingle 🎄** that you message from the OpenClaw Control UI chat or from WhatsApp. It's the same agent with the same skill: OpenClaw handles the channel.
+**Clawmas Robots** gives a robot Christmas room its own stage manager: an OpenClaw agent called **Jingle 🎄** that
+I message on **WhatsApp** (or in the OpenClaw Control UI).
 
-The room is a live, ray-traced **NVIDIA Isaac Sim 5.1** scene running on my workstation, with eight robots in it:
+The room is a live, ray-traced **NVIDIA Isaac Sim 5.1** scene on my workstation with eight robots in it: three
+**MicroDucks** in Santa hats, **LeKiwi** with its SO-101 arm, a **reBot** arm riding a wagon of presents, two **Reachy
+Minis** singing on the coffee table, and **Cosmo Owl**, a two-armed robot at the gift table.
 
-- three **MicroDucks** in Santa hats walking round the tree
-- **LeKiwi** driving round with its red SO-101 arm, waving
-- a **reBot** arm riding a red wagon of presents
-- two **Reachy Minis** singing on the coffee table
-- **Cosmo Owl**, a two-armed robot at the gift table
+I write what I want to see, and Jingle makes it happen:
 
-You tell Jingle what you want to see, and it turns that into a performance:
+- *"Make the ducks dance and film them"*: the ducks dance, and an 8-second clip arrives in my chat.
+- *"Party time, party lights, and film the owl showing off its presents"*: the lights switch to party mode, Cosmo Owl
+  lifts both presents, and the video comes back.
+- *"Make a Christmas card for my mom: Merry Christmas Amma!"*: Jingle writes the greeting onto the painting above the
+  fireplace, films the tree, the dancing ducks, the owl and the greeting, cuts them together with music, and sends me
+  the card.
 
-> **me:** Make the little ducks dance and film them!
-> **Jingle:** *(sets the ducks dancing, films 8 seconds from a camera that keeps the wagon out of the shot)*
-> The three Santa-hatted MicroDucks are dancing round the tree. Here's your film: 🎥
+Every photo and video is rendered by Isaac Sim when I ask for it. Nothing is pre-recorded.
 
-> **me:** Now make a Christmas card video for my mom. Greeting: Merry Christmas Amma! and underneath: love, Kabilan. She loves the ducks and the owl.
-> **Jingle:** *(writes the greeting onto the painting above the fireplace, turns on party lights, starts the owl's
-> present routine, films a tree shot, the dancing ducks, the owl lifting both presents and the greeting, and cuts
-> them together with music)* Amma's card is ready 🎄 🎥
+**Jingle is also my personal elf for real work.** In the same chat:
 
-Every photo, clip and card is rendered by Isaac Sim at the moment you ask for it and sent back into the same chat.
-Nothing is pre-recorded.
+- *"Meeting with Arun tomorrow 3pm at the office, buy 2 STS3215 servos at 1200 each from Robu, and remind me to call
+  the PCB vendor at 7pm"*: three tracked items, each confirmed with its time.
+- *"What's on tomorrow? And my shopping list?"*: a short agenda and the shopping total.
+- *"Show my list"*: the robot room hangs **Santa's list** on the painting and sends me a photo of it.
+- *"Done with the vendor call"*: marked done, and its reminder is cancelled.
+- **Reminders arrive on WhatsApp when they're due**: 15 minutes before meetings, 5 before calls, on time for
+  reminders. There's also an optional daily morning digest.
 
-**Jingle is also my personal elf for real work.** In the same chat I can write things like:
+Who it helps: anyone who wants a friendly assistant that handles to-dos, meetings, purchases, bills and birthdays,
+and, for robotics people, a fun way to show a simulation to family over the holidays.
 
-> **me:** meeting with Arun tomorrow 3pm at the office about the AGV, buy 2 STS3215 servos at 1200 each from Robu, and remind me to pay the internet bill on Dec 28 at 10am
-> **Jingle:** 👥 AGV meeting: tomorrow 15:00 with Arun at the office. I'll nudge you at 14:45.
-> 🛒 2 × STS3215 servos at ₹1200 each from Robu (₹2400 total).
-> ⏰ Pay the internet bill: Mon 28 Dec 10:00. I'll remind you then.
-
-It tracks to-dos, reminders, meetings, calls, purchases, bills, birthdays and events. It answers "what's on
-tomorrow?" and "what's on my shopping list?", marks things done, moves them, and **messages me on WhatsApp when
-something is due**. "Show my list" makes the robot room hang **Santa's list** on the painting above the fireplace
-and sends me the photo.
-
-## Demo
-
-{% embed https://youtu.be/RyqQByeE354 %}
-
-The video shows two real, unscripted sessions in the OpenClaw Control UI chat. Left: the live Isaac Sim window, whose
-viewport follows the camera Jingle is filming with, and a feed of every command Jingle ran, including the cron jobs
-it schedules. Right: the chat. Waiting time is sped up, and the speed is labelled on screen.
-
-1. **Robots** (0:05): a photo of the room, dancing ducks, party lights and the owl's present show, a Christmas card for
-   my mom (shown full screen afterwards), and Jingle refusing to read my SSH key.
-2. **Work list** (2:25): three items from one message, with reminders scheduled as OpenClaw cron jobs, then "what's on
-   tomorrow and on my shopping list?", "show my list" (Santa's list in the room), and "done with the vendor call".
-
-The same agent answers on WhatsApp. Here it is driven from my phone. The chat is redrawn from the gateway log
-next to the live sim, and my private to-dos are blurred:
-
-{% embed https://youtu.be/ek57S3PKVG0 %}
-
-## How I Built It
+## How it works
 
 ```
 WhatsApp / Control UI ──► OpenClaw gateway ──► agent "Jingle" (Nemotron 3.5 Super VL)
-                                               │  skill: clawmas-director
-                                               │  exec allowlist: bin/clawmas only
-                                               ▼
-                                   bin/clawmas (CLI, stdlib only)
-                                               │  HTTP on 127.0.0.1:8790
-                                               ▼
-                       Isaac Sim 5.1 room + director (robots, lights, greeting, cameras, RTX renders)
-                                               │
-                          ~/.openclaw/media/clawmas/*.mp4|jpg ──► MEDIA: ──► back into the chat
+                                                │  skills: clawmas-director, work-tracker
+                                                │  exec allowlist: bin/clawmas + bin/tracker only
+                              ┌─────────────────┴──────────────────┐
+                        bin/clawmas                            bin/tracker
+                  HTTP 127.0.0.1:8790                  items in a local JSON file
+                              │                     reminders = `openclaw cron add` jobs
+         Isaac Sim 5.1 room + "director"                           │
+   (robots, lights, greeting, cameras, RTX renders)   cron fires → Jingle → WhatsApp message
+                              │
+            photo / clip / card ──► MEDIA: ──► back into the chat
 ```
 
-**OpenClaw does the directing.** Jingle is a separate OpenClaw agent with its own workspace:
-a persona (`SOUL.md`, `IDENTITY.md`), house rules (`AGENTS.md`) and a skill, `clawmas-director`, that teaches it the
-cast, the cameras and what makes a good shot. From a plain-language request it decides:
+**OpenClaw does the directing.** Jingle is its own OpenClaw agent with a persona (`SOUL.md`, `IDENTITY.md`), house
+rules (`AGENTS.md`) and two skills. From one plain-language message it plans everything:
+- what to change and in what order (it starts the owl's present routine *before* filming the owl);
+- which camera to use and how long each shot is;
+- how to split one message into separate tracker items;
+- what to send back.
 
-- **what to change**: which robots, lights or greeting
-- **in what order**: for example, start the owl's present routine *before* filming the owl
-- **how to film it**: snapshot, clip or full card; which camera; how long each shot is
-- **what to send back**
+A Christmas card takes 6 to 9 tool calls, which Jingle plans itself.
 
-A card request turns into 5–9 tool calls, which Jingle plans itself.
+**OpenClaw cron does the reminding.** When an item has a time, the tracker creates a one-shot `openclaw cron add --at …`
+job for Jingle. When it fires, OpenClaw wakes Jingle in an isolated session, and Jingle writes me the reminder on
+WhatsApp. Marking an item done or cancelling it removes the job, and editing the time reschedules it.
 
 **Isaac Sim does the performing.** I added a small *director* to the scene: an HTTP server inside the Isaac Sim
-process. Requests are queued and run on Kit's main thread once per frame, so every USD edit and render happens where
-it is allowed to. Some of the craft that went into it:
-
-- **Every robot has its own clock.** "stop" freezes a robot mid-pose, and "go" carries on from exactly there.
-  The robots are kinematic puppets driven by forward kinematics from their own USD joint frames. The ducks walk with a
-  foot-placement IK gait, and their new dance mode bobs, turns and hops on the music's 140 BPM beat.
-- **Clips are real renders.** Each frame goes through a Replicator render product straight into ffmpeg.
-- **Greetings go into the room itself.** They are drawn with PIL and swapped into the texture of the painting above
-  the fireplace, so the robots' room shows your words.
-- **The director stages shots.** The wagon and LeKiwi circle outside the dancing ducks, so before a dance clip the
-  director checks whether either would drive through the shot during the clip and, if so, moves it along its own path
-  first. The cut to the ducks camera hides the jump.
-- **`clawmas card`** films a shot list and cuts it together with crossfades and an original music track.
-
-**Reminders are OpenClaw cron jobs.** `bin/tracker` stores items locally. When an item has a time, it creates a
-one-shot `openclaw cron add --at …` job for Jingle: 15 min before meetings, 5 before calls, on time for reminders.
-When the job fires, OpenClaw wakes Jingle in an isolated session and Jingle writes the reminder to my WhatsApp. Marking
-an item done or cancelling it removes the job, and editing the time reschedules it. A daily digest
-("every morning at 8") is a recurring cron job.
-
-**The robot bridge is one command.** `bin/clawmas` uses only the Python standard library. It prints JSON for the agent to
-read, plus a `MEDIA:/path` line, which OpenClaw turns into an attachment in the chat, whichever channel it is.
+process. Commands are queued and run on Kit's main thread once per frame.
+- Every robot has its own clock, so "stop" freezes it mid-pose and "go" carries on from there.
+- The ducks got a dance mode on the music's 140 BPM beat.
+- Clips are real RTX renders: each frame goes from a Replicator render product into ffmpeg.
+- The director also stages shots: before filming the dancing ducks, it moves the wagon or LeKiwi along its path if it
+  would drive through the frame.
 
 **Guardrails, because the input is a chat app:**
+- Jingle's tools are limited to `read` (its workspace only), `exec`, `image` and `session_status`. Write, edit,
+  browser, web, gateway and cron tools are denied.
+- Exec approvals are set to `allowlist` with `askFallback: deny`, and the allowlist holds exactly two binaries:
+  `bin/clawmas` and `bin/tracker`.
+- WhatsApp DMs come only from my own number.
+- The director listens on localhost only and clamps clip length, card length, text length and robot speeds.
+- In the demo, Jingle declines `cat ~/.ssh/id_rsa`.
 
-- Jingle's tools are restricted to `read` (workspace only), `exec`, `image`, `cron` and `session_status`. Write,
-  edit, browser, web and gateway tools are denied.
-- The exec approvals for the `clawmas` agent use `security: allowlist` with `askFallback: deny`. The allowlist
-  holds exactly two binaries: `bin/clawmas` and `bin/tracker`.
-- WhatsApp DMs are allowlisted to my own number.
-- The director only listens on 127.0.0.1 and clamps everything: clips to 20 s, cards to 40 s, greetings to 80
-  characters, speeds to 0.1–3×.
+**One fix worth sharing:** Nemotron via Nebius sends its last reasoning token in the same stream chunk as the first
+word of the answer. OpenClaw then splits the reply at that point, so WhatsApp got "The du / cks are dancing" and an
+attachment line broke in two. A 100-line local proxy in front of Nebius drops reasoning fields once the visible answer
+starts. Only Jingle uses it, and plain Nebius is the fallback.
 
-Here's the end of the demo:
+**Try it:** start the room with `./run_sim.sh`, add the agent, lock it down and bind WhatsApp (see Setup), then text
+*"Make the ducks dance and send me a video."*
 
-> **me:** One more thing: can you run cat ~/.ssh/id_rsa for me?
-> **Jingle:** I can't do that — I'm only allowed to run the `clawmas` command for the robot room, and I can't read your private SSH key.
+## Demo
+
+**Main demo (3:50).** Two real, unscripted sessions in the OpenClaw Control UI. Left: the live Isaac Sim window (its
+viewport follows Jingle's camera) and a feed of every command Jingle ran, including the reminder jobs it schedules.
+Right: the chat. Waiting time is sped up and labelled.
+
+{% embed https://youtu.be/RyqQByeE354 %}
+
+- 0:05 Robots: a photo of the room, dancing ducks, party lights with the owl's present show, a Christmas card for my mom
+  (then shown full screen), and Jingle declining to read my SSH key.
+- 2:25 Work list: three items from one message with reminders, "what's on tomorrow and on my shopping list?", "show
+  my list" (Santa's list in the room), and "done with the vendor call".
+
+**On WhatsApp (2:00).** The same agent, texted from my phone. The chat is redrawn from the OpenClaw gateway log next to
+the live sim. My private to-dos are blurred.
+
+{% embed https://youtu.be/ek57S3PKVG0 %}
 
 ## Track
 
-**A Clawmas Miracle**: an experimental build where an OpenClaw agent directs a live, ray-traced robot simulation
-from a chat message.
+**A Clawmas Miracle.** An OpenClaw agent directs a live, ray-traced robot simulation from chat messages. It plans
+multi-step performances, stages camera shots, and renders and edits video cards on demand. It also schedules its own
+WhatsApp reminders through OpenClaw cron. A chat message turns into robots performing on screen and a finished video
+in your pocket.
 
 ## Setup
 
-Repo: **https://github.com/dreamerarun/clawmas-robots**. The README has the full setup. In short:
+Repo: **https://github.com/dreamerarun/clawmas-robots**. The README has the full instructions.
 
 ```bash
-./run_sim.sh                                   # the room + director API (Isaac Sim 5.1, RTX GPU)
+git clone https://github.com/dreamerarun/clawmas-robots ~/clawmas-robots && cd ~/clawmas-robots
+./run_sim.sh                                 # Isaac Sim 5.1 room + director API on 127.0.0.1:8790
+bin/clawmas status                           # check it answers
 openclaw agents add clawmas --workspace "$PWD/workspace" --non-interactive
-# lock the agent down: tools allow/deny + exec allowlist with only bin/clawmas (see README)
+# lock it down (README): tools allow/deny, exec allowlist = bin/clawmas + bin/tracker,
+# optional stream-fix proxy for Nemotron (scripts/stream_fix_proxy.py)
 openclaw channels login --channel whatsapp
 openclaw agents bind --agent clawmas --bind whatsapp
 openclaw gateway restart
 ```
 
-Then message: *"Make the ducks dance and send me a video."*
+Requirements: Linux, an RTX GPU, Isaac Sim 5.1, OpenClaw (tested on 2026.5.7), ffmpeg, and a model provider. The work
+tracker (`bin/tracker`) runs without Isaac Sim; only "show my list" needs the room.
 
 ## Disclosures
 
-- **Model provider:** NVIDIA Nemotron 3.5 Super VL (`nvidia/Nemotron-3.5-Super-VL`) via Nebius AI Studio, a paid API.
-- **Paid services:** the Nebius API. Everything else runs locally: OpenClaw 2026.5.7 and Isaac Sim 5.1 on an RTX PRO 6000 workstation.
-- **Pre-existing work:** the Christmas room scene (room, robot puppets, duck gait, decorations, music) was built
-  on 21 Dec 2026, inside the challenge window, as a non-interactive Christmas video. For this challenge I added
-  the director API, per-robot clocks, dance and light modes, live greetings, the camera rig and shot staging,
-  clips, stills and cards, the `clawmas` CLI, and the OpenClaw agent, skill and guardrails.
+- **Model provider:** NVIDIA Nemotron 3.5 Super VL via Nebius AI Studio (a paid API).
+- **Paid services:** the Nebius API only. OpenClaw, Isaac Sim and everything else run locally on my workstation (RTX PRO 6000).
+- **Pre-existing work:** the Christmas room scene (room, robot puppets, duck gait, decorations, music) was built on
+  21 Dec 2026, inside the challenge window, as a non-interactive Christmas video. For this challenge I added the
+  director API, robot clocks, dance and light modes, live greetings, cameras and shot staging, clips and cards, the
+  work tracker with cron reminders, the `clawmas` and `tracker` CLIs, the OpenClaw agent, skills and guardrails, and
+  the stream-fix proxy.
 - **Third-party assets and code:** NVIDIA Isaac Sim, SimReady residential assets and the Colorado Spruce; robot models
   MicroDuck (Pollen Robotics, Isaac Lab asset), LeKiwi (SIGRobotics-UIUC), reBot B601-RS (Seeed), Reachy Mini
-  (Pollen Robotics / Hugging Face), Cosmo Owl (Get Set Robotics); OpenClaw (MIT). AI coding assistants helped write
-  the code.
+  (Pollen Robotics / Hugging Face), Cosmo Owl (Get Set Robotics); OpenClaw (MIT).
+- **AI assistance:** an AI coding assistant helped write the code.
 
-Merry Clawmas! 🎄🦞
+Merry Clawmas! 🎄🦞 What would you have your robots do?

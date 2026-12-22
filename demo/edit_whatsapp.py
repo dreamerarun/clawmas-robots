@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
 from edit_demo import (BG, F_BOLD, F_REG, FPS, GOLD, H, RED, ROOT, W, Screen, font, load_logs, play,  # noqa: E402
@@ -93,7 +93,8 @@ class Typo:
 
 
 def clean(text):
-    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text or "")
+    text = re.sub("\u200D[\u2640\u2642]\uFE0F?", "", text or "")      # gendered ZWJ sequences: keep the base emoji
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
     text = re.sub(r"^\s*[-*] ", "• ", text, flags=re.M)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
@@ -148,7 +149,8 @@ def thumb(path: Path, w=430):
 
 
 class Phone:
-    def __init__(self, events):
+    def __init__(self, events, private=()):
+        self.private = [w.lower() for w in private]
         self.ty = Typo(25)
         self.small = font(F_REG, 17)
         self.ev = events
@@ -156,7 +158,12 @@ class Phone:
 
     def render(self, e):
         maxw = 470
-        lines = self.ty.wrap(e["text"], maxw) if e["text"] else []
+        lines, hide = [], []
+        for para in (e["text"].split("\n") if e["text"] else []):     # blur whole paragraphs naming private items
+            wl = self.ty.wrap(para, maxw)
+            secret = any(w in para.lower() for w in self.private)
+            lines += wl
+            hide += [secret] * len(wl)
         tw = max([self.ty.width(l) for l in lines] + [0])
         th = len(lines) * 34
         img = thumb(e["media"]) if e.get("media") else None
@@ -167,8 +174,11 @@ class Phone:
         if img:
             b.paste(img, (14, y))
             y += img.height + 10
-        for l in lines:
+        for l, secret in zip(lines, hide):
             self.ty.draw(b, (14, y), l, (233, 237, 239))
+            if secret:
+                box = (8, y - 4, int(bw) - 8, y + 34)
+                b.paste(b.crop(box).filter(ImageFilter.GaussianBlur(9)).filter(ImageFilter.GaussianBlur(9)), box[:2])
             y += 34
         ts = dt.datetime.fromtimestamp(e["t"]).strftime("%H:%M") + ("  ✓✓" if e["who"] == "me" else "")
         d = ImageDraw.Draw(b)
@@ -229,13 +239,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run", type=Path)
     ap.add_argument("out", type=Path)
+    ap.add_argument("--private", action="append", default=[], help="blur chat paragraphs containing this text")
     ap.add_argument("--log", type=Path, default=Path("/tmp/openclaw") / f"openclaw-{dt.date.today():%Y-%m-%d}.log")
     a = ap.parse_args()
     t0 = float((a.run / "isaac_window.start").read_text())
     t1 = float((a.run / "rec_stop").read_text()) if (a.run / "rec_stop").exists() else t0 + 3600
     ev = conversation(a.log, t0, t1)
     print(f"{len(ev)} messages")
-    phone = Phone(ev)
+    phone = Phone(ev, a.private)
     screen = Screen(a.run / "isaac_window.mp4", t0)
     cmds = load_logs(t0, t1)
     tmp = a.out.with_suffix(".video.mp4")

@@ -10,7 +10,6 @@ tags: devchallenge, openclawchallenge, robotics, ai
 
 **Clawmas Robots** gives a Christmas living room full of robots its own stage manager: an OpenClaw agent called
 **Jingle 🎄** that you message from the OpenClaw Control UI chat or from WhatsApp. It's the same agent with the same skill: OpenClaw handles the channel.
-<!-- TODO before publishing: keep the WhatsApp claim only after the WhatsApp test has passed -->
 
 The room is a live, ray-traced **NVIDIA Isaac Sim 5.1** scene running on my workstation, with eight robots in it:
 
@@ -48,7 +47,7 @@ and sends me the photo.
 
 ## Demo
 
-{% embed YOUR_VIDEO_URL %}
+{% embed https://youtu.be/RyqQByeE354 %}
 
 The video shows two real, unscripted sessions in the OpenClaw Control UI chat. Left: the live Isaac Sim window, whose
 viewport follows the camera Jingle is filming with, and a feed of every command Jingle ran, including the cron jobs

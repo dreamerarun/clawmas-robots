@@ -1,0 +1,530 @@
+#!/usr/bin/env python3
+"""tracker: Jingle's work tracker. To-dos, reminders, meetings, purchases, calls, bills, birthdays, events, notes.
+
+  tracker add <kind> "<title>" [--due WHEN] [--remind WHEN|--remind-before 15m|--no-remind]
+              [--with "Arun, Priya"] [--where "office"] [--qty 2] [--price 1200] [--store "Robu"]
+              [--priority high|normal|low] [--notes "..."] [--every daily|weekly|monthly]
+  tracker list [--kind K] [--status open|done|cancelled|all] [--when today|tomorrow|week|overdue|upcoming]
+  tracker agenda [today|tomorrow|week]      grouped summary for a chat reply (also prints the current time)
+  tracker done ID [ID...]    tracker undo ID    tracker cancel ID    tracker delete ID
+  tracker edit ID [--title ...] [--due ...] [--remind ...] [--with ...] [--where ...] [--qty ...] [--price ...]
+                  [--store ...] [--notes ...] [--priority ...] [--kind ...]
+  tracker shopping                          open purchases with the total cost
+  tracker board [today|week|all] [--room]   "Santa's list" picture of the open items; --room hangs it on the painting
+                                            in the robot room and photographs it
+  tracker digest HH:MM | off                send the day's agenda on WhatsApp every morning at HH:MM
+  tracker now                               current date and time (Asia/Kolkata)
+
+WHEN: "2026-12-23 17:00", "today 18:30", "tomorrow 9am", "fri 15:00", "dec 25 10:00", "17:00", "+30m", "+2h", "+1d".
+Every command prints JSON. A picture to send comes back as "send_in_reply": "MEDIA:/path".
+Reminders are OpenClaw cron jobs: when one fires, Jingle messages the owner on WhatsApp.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import urllib.request
+from contextlib import contextmanager
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path(os.environ.get("TRACKER_DATA", ROOT / "data" / "tracker.json"))
+MEDIA = Path(os.environ.get("CLAWMAS_OUT", Path.home() / ".openclaw" / "media" / "clawmas")) / "boards"
+TZ = ZoneInfo(os.environ.get("TRACKER_TZ", "Asia/Kolkata"))
+KINDS = ["todo", "reminder", "meeting", "purchase", "call", "bill", "birthday", "event", "note"]
+ICON = {"todo": "☐", "reminder": "⏰", "meeting": "👥", "purchase": "🛒", "call": "📞", "bill": "💳",
+        "birthday": "🎂", "event": "📅", "note": "📝"}
+DEFAULT_LEAD = {"meeting": 15, "call": 5, "event": 30, "birthday": 0, "bill": 60}   # minutes before due
+OPENCLAW = os.environ.get("OPENCLAW_BIN", "openclaw")
+
+
+def now() -> dt.datetime:
+    return dt.datetime.now(TZ).replace(second=0, microsecond=0)
+
+
+# ------------------------------------------------------------------ time parsing
+WD = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def _clock(s: str):
+    m = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", s.strip())
+    if not m:
+        return None
+    h, mi, ap = int(m.group(1)), int(m.group(2) or 0), m.group(3)
+    if ap == "pm" and h < 12:
+        h += 12
+    if ap == "am" and h == 12:
+        h = 0
+    if h > 23 or mi > 59:
+        return None
+    return h, mi
+
+
+def parse_when(s: str | None, base: dt.datetime | None = None) -> dt.datetime | None:
+    if not s:
+        return None
+    t = s.strip().lower().replace("noon", "12:00").replace("midnight", "00:00")
+    n = base or now()
+    m = re.fullmatch(r"\+(\d+)\s*(m|min|h|hr|d|day)s?", t)
+    if m:
+        k = {"m": "minutes", "min": "minutes", "h": "hours", "hr": "hours", "d": "days", "day": "days"}[m.group(2)]
+        return n + dt.timedelta(**{k: int(m.group(1))})
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%d-%m-%Y %H:%M",
+                "%d/%m/%Y %H:%M"):
+        try:
+            return dt.datetime.strptime(t, fmt).replace(tzinfo=TZ)
+        except ValueError:
+            pass
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return dt.datetime.strptime(t, fmt).replace(tzinfo=TZ, hour=9)
+        except ValueError:
+            pass
+    words = t.replace(",", " ").split()
+    day, rest = None, words
+    if words and words[0] in ("today", "tonight"):
+        day, rest = n.date(), words[1:]
+        if words[0] == "tonight" and not rest:
+            rest = ["20:00"]
+    elif words and words[0] in ("tomorrow", "tmrw", "tom"):
+        day, rest = n.date() + dt.timedelta(days=1), words[1:]
+    elif words and words[0][:3] in WD:
+        wd = WD.index(words[0][:3])
+        ahead = (wd - n.weekday()) % 7 or 7
+        day, rest = n.date() + dt.timedelta(days=ahead), words[1:]
+    elif len(words) >= 2 and words[0][:3] in MON and words[1].isdigit():
+        y = n.year
+        day = dt.date(y, MON.index(words[0][:3]) + 1, int(words[1]))
+        if day < n.date():
+            day = dt.date(y + 1, day.month, day.day)
+        rest = words[2:]
+    elif len(words) >= 2 and words[0].isdigit() and words[1][:3] in MON:
+        day = dt.date(n.year, MON.index(words[1][:3]) + 1, int(words[0]))
+        if day < n.date():
+            day = dt.date(n.year + 1, day.month, day.day)
+        rest = words[2:]
+    rest = [w for w in rest if w not in ("at", "by", "on")]
+    clock = _clock(" ".join(rest)) if rest else None
+    if rest and clock is None:
+        raise ValueError(f"cannot read the time in {s!r}; use e.g. 'tomorrow 17:00' or '2026-12-23 17:00'")
+    if day is None:
+        if clock is None:
+            raise ValueError(f"cannot read {s!r}; use e.g. 'tomorrow 17:00', 'fri 15:00' or '2026-12-23 17:00'")
+        cand = n.replace(hour=clock[0], minute=clock[1])
+        return cand if cand > n else cand + dt.timedelta(days=1)
+    h, mi = clock or (9, 0)
+    return dt.datetime(day.year, day.month, day.day, h, mi, tzinfo=TZ)
+
+
+def parse_lead(s: str) -> int:
+    m = re.fullmatch(r"(\d+)\s*(m|min|h|hr|d)?s?", s.strip().lower())
+    if not m:
+        raise ValueError(f"cannot read {s!r}; use e.g. 15m, 1h, 1d")
+    v = int(m.group(1))
+    return v * {"m": 1, "min": 1, None: 1, "h": 60, "hr": 60, "d": 1440}[m.group(2)]
+
+
+def iso(d: dt.datetime | None):
+    return d.isoformat(timespec="minutes") if d else None
+
+
+def human(d: str | None) -> str:
+    if not d:
+        return ""
+    x = dt.datetime.fromisoformat(d)
+    n = now()
+    if x.date() == n.date():
+        day = "today"
+    elif x.date() == n.date() + dt.timedelta(days=1):
+        day = "tomorrow"
+    elif 0 < (x.date() - n.date()).days < 7:
+        day = x.strftime("%a")
+    else:
+        day = x.strftime("%a %d %b")
+    return f"{day} {x.strftime('%H:%M')}"
+
+
+# ------------------------------------------------------------------ storage
+@contextmanager
+def db(write=False):
+    DATA.parent.mkdir(parents=True, exist_ok=True)
+    lock = open(str(DATA) + ".lock", "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        d = json.loads(DATA.read_text()) if DATA.exists() else {"next_id": 1, "items": [], "digest": None}
+        yield d
+        if write:
+            tmp = DATA.with_suffix(".tmp")
+            tmp.write_text(json.dumps(d, indent=1, ensure_ascii=False))
+            tmp.replace(DATA)
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_UN)
+        lock.close()
+
+
+def find(d, i):
+    for it in d["items"]:
+        if it["id"] == int(i):
+            return it
+    raise ValueError(f"no item #{i}")
+
+
+# ------------------------------------------------------------------ reminders = OpenClaw cron jobs
+def owner() -> str | None:
+    if os.environ.get("TRACKER_OWNER"):
+        return os.environ["TRACKER_OWNER"]
+    try:
+        cfg = json.loads((Path.home() / ".openclaw" / "openclaw.json").read_text())
+        allow = cfg.get("channels", {}).get("whatsapp", {}).get("allowFrom") or []
+        return allow[0] if allow else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def describe(it) -> str:
+    bits = [f"{it['kind']}: {it['title']}"]
+    if it.get("due"):
+        bits.append(f"due {human(it['due'])}")
+    if it.get("with"):
+        bits.append(f"with {it['with']}")
+    if it.get("where"):
+        bits.append(f"at {it['where']}")
+    if it.get("qty"):
+        bits.append(f"qty {it['qty']}")
+    if it.get("price"):
+        bits.append(f"₹{it['price']:g}")
+    if it.get("store"):
+        bits.append(f"from {it['store']}")
+    if it.get("notes"):
+        bits.append(f"notes: {it['notes']}")
+    return ", ".join(bits)
+
+
+def schedule(it) -> str | None:
+    """Create the OpenClaw cron job that will remind the owner. Returns the job id (or None)."""
+    unschedule(it)
+    when = it.get("remind_at")
+    to = owner()
+    if not when or not to:
+        return None
+    w = dt.datetime.fromisoformat(when)
+    if w <= now():
+        return None
+    msg = (f"REMINDER (tracker item #{it['id']}): {describe(it)}. Send the owner ONE short, friendly WhatsApp "
+           f"message reminding them of this, with the time. If it is a purchase, list what to buy. Do not run any "
+           f"commands except, if useful, `/home/zeux/clawmas-robots/bin/tracker list --when today` for context.")
+    cmd = [OPENCLAW, "cron", "add", "--name", f"tracker-{it['id']}", "--agent", "clawmas", "--at", iso(w),
+           "--session", "isolated", "--message", msg, "--announce", "--channel", "whatsapp", "--to", to,
+           "--delete-after-run", "--light-context", "--timeout-seconds", "180", "--json"]
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    out = p.stdout[p.stdout.find("{"):] if "{" in p.stdout else ""
+    try:
+        j = json.loads(out)
+        return j.get("id") or j.get("job", {}).get("id")
+    except Exception:  # noqa: BLE001
+        raise RuntimeError(f"could not create the reminder: {(p.stderr or p.stdout)[-300:]}")
+
+
+def unschedule(it):
+    jid = it.pop("cron_id", None)
+    if jid:
+        subprocess.run([OPENCLAW, "cron", "rm", jid], capture_output=True, text=True, timeout=60)
+
+
+def remind_time(it, remind=None, lead=None, no_remind=False):
+    if no_remind or it["kind"] == "note":
+        return None
+    if remind:
+        return iso(parse_when(remind))
+    if not it.get("due"):
+        return None
+    due = dt.datetime.fromisoformat(it["due"])
+    if lead is None:
+        lead = DEFAULT_LEAD.get(it["kind"], 0)
+    if it["kind"] == "birthday" and due.hour == 9 and due.minute == 0:
+        return iso(due)
+    return iso(due - dt.timedelta(minutes=lead))
+
+
+# ------------------------------------------------------------------ queries
+def window(when: str):
+    n = now()
+    sod = n.replace(hour=0, minute=0)
+    return {"today": (sod, sod + dt.timedelta(days=1)), "tomorrow": (sod + dt.timedelta(days=1), sod + dt.timedelta(days=2)),
+            "week": (sod, sod + dt.timedelta(days=7)), "overdue": (None, n), "upcoming": (n, None)}[when]
+
+
+def select(d, kind=None, status="open", when=None):
+    out = []
+    for it in d["items"]:
+        if kind and it["kind"] != kind:
+            continue
+        if status != "all" and it["status"] != status:
+            continue
+        if when:
+            a, b = window(when)
+            if not it.get("due"):
+                if when in ("today", "week") and it["kind"] in ("todo", "purchase"):
+                    out.append(it)              # undated to-dos and purchases belong to "now"
+                continue
+            x = dt.datetime.fromisoformat(it["due"])
+            if (a and x < a) or (b and x >= b):
+                continue
+        out.append(it)
+    return sorted(out, key=lambda i: (i.get("due") or "9999", {"high": 0, "normal": 1, "low": 2}[i.get("priority", "normal")], i["id"]))
+
+
+def brief(it):
+    r = {"id": it["id"], "kind": it["kind"], "title": it["title"], "status": it["status"]}
+    for k in ("due", "remind_at", "with", "where", "qty", "price", "store", "priority", "notes", "every"):
+        if it.get(k) not in (None, "", "normal"):
+            r[k] = it[k]
+    if it.get("due"):
+        r["when"] = human(it["due"])
+    if it.get("remind_at") and it["status"] == "open":
+        r["reminder"] = human(it["remind_at"]) + (" (scheduled)" if it.get("cron_id") else "")
+    return r
+
+
+def agenda(d, when="today"):
+    n = now()
+    a, b = window(when)
+    items = select(d, when=when)
+    overdue = [i for i in select(d, when="overdue")]
+    groups = {}
+    for it in items:
+        groups.setdefault(it["kind"], []).append(brief(it))
+    shop = [i for i in d["items"] if i["kind"] == "purchase" and i["status"] == "open"]
+    return {"now": n.strftime("%a %d %b %Y %H:%M"), "range": when, "overdue": [brief(i) for i in overdue],
+            "groups": groups, "open_total": len([i for i in d["items"] if i["status"] == "open"]),
+            "shopping_total": sum((i.get("price") or 0) * (i.get("qty") or 1) for i in shop)}
+
+
+# ------------------------------------------------------------------ the board picture
+def board(d, when="week", room=False):
+    from PIL import Image, ImageDraw, ImageFont
+    W, H = 1200, 1000
+    im = Image.new("RGB", (W, H), (246, 236, 214))
+    dr = ImageDraw.Draw(im)
+    for k in range(10):                                         # ruled parchment, one line under each row
+        y = 222 + k * 74 + 68
+        dr.line([(70, y), (W - 70, y)], fill=(226, 212, 186), width=2)
+    dr.rectangle([18, 18, W - 18, H - 18], outline=(150, 20, 30), width=14)
+    dr.rectangle([42, 42, W - 42, H - 42], outline=(212, 170, 80), width=4)
+    serif = "/usr/share/fonts/truetype/dejavu/DejaVuSerifCondensed-BoldItalic.ttf"
+    sans = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    bold = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    ft, fh, fi, fs = (ImageFont.truetype(serif, 104), ImageFont.truetype(bold, 44), ImageFont.truetype(sans, 50),
+                      ImageFont.truetype(bold, 30))
+    title = {"today": "Today's List", "tomorrow": "Tomorrow's List", "week": "Santa's List", "all": "Santa's List"}[when]
+    dr.text(((W - dr.textlength(title, font=ft)) / 2, 52), title, font=ft, fill=(150, 20, 30))
+    sub = now().strftime("%A %d %B")
+    dr.text(((W - dr.textlength(sub, font=fs)) / 2, 172), sub, font=fs, fill=(110, 90, 60))
+    items = select(d) if when == "all" else select(d, when=when)
+    over = select(d, when="overdue")
+    rows = [("OVERDUE", i) for i in over if i not in items] + [("", i) for i in items]
+    y = 222
+    label = {"todo": "TO DO", "reminder": "REMIND", "meeting": "MEET", "purchase": "BUY", "call": "CALL", "bill": "PAY",
+             "birthday": "B'DAY", "event": "EVENT", "note": "NOTE"}
+    for tag, it in rows[:10]:
+        col = (190, 30, 40) if tag else (40, 40, 40)
+        dr.rounded_rectangle([70, y + 10, 225, y + 54], 9, fill=(150, 20, 30) if tag else (30, 100, 60))
+        lab = "LATE" if tag else label[it["kind"]]
+        dr.text((147 - dr.textlength(lab, font=fs) / 2, y + 15), lab, font=fs, fill=(255, 250, 235))
+        t = it["title"]
+        extra = []
+        if it.get("due"):
+            extra.append(human(it["due"]))
+        if it.get("with"):
+            extra.append(it["with"])
+        if it["kind"] == "purchase" and it.get("price"):
+            extra.append(f"₹{(it.get('price') or 0) * (it.get('qty') or 1):g}")
+        line = t if len(t) <= 26 else t[:25] + "…"
+        dr.text((245, y + 2), line, font=fi, fill=col)
+        if extra:
+            e = "  ·  ".join(extra)
+            dr.text((W - 70 - dr.textlength(e, font=fs), y + 34), e, font=fs, fill=(130, 100, 60))
+        y += 74
+    if not rows:
+        msg = "Nothing on the list. Ho ho ho!"
+        dr.text(((W - dr.textlength(msg, font=fh)) / 2, 450), msg, font=fh, fill=(30, 100, 60))
+    if len(rows) > 10:
+        dr.text((245, y + 4), f"+ {len(rows) - 10} more", font=fs, fill=(110, 90, 60))
+    MEDIA.mkdir(parents=True, exist_ok=True)
+    p = MEDIA / f"board_{int(time.time() * 1000)}.png"
+    im.save(p)
+    res = {"ok": True, "file": str(p), "items": len(rows)}
+    if room:   # hang it on the painting in the robot room and photograph it
+        try:
+            url = os.environ.get("CLAWMAS_URL", "http://127.0.0.1:8790")
+
+            def post(c):
+                r = urllib.request.Request(url + "/cmd", data=json.dumps(c).encode(), headers={"Content-Type": "application/json"})
+                return json.loads(urllib.request.urlopen(r, timeout=120).read())
+            r = post({"action": "picture", "path": str(p)})
+            if r.get("ok"):
+                s = post({"action": "snapshot", "camera": "greeting"})
+                if s.get("ok"):
+                    res["file"] = s["file"]
+                    res["in_room"] = True
+        except Exception as e:  # noqa: BLE001
+            res["room_error"] = f"robot room not reachable ({e}); sending the plain list"
+    res["send_in_reply"] = "MEDIA:" + res["file"]
+    return res
+
+
+# ------------------------------------------------------------------ morning digest (recurring cron job)
+def digest(d, at: str):
+    for jid in [d.get("digest")] if d.get("digest") else []:
+        subprocess.run([OPENCLAW, "cron", "rm", jid], capture_output=True, text=True, timeout=60)
+    d["digest"] = None
+    if at in ("off", "none", "stop"):
+        return {"ok": True, "digest": "off"}
+    c = _clock(at.lower())
+    if not c:
+        raise ValueError("digest time like 08:00 or 8am")
+    to = owner()
+    msg = ("Morning digest: run `/home/zeux/clawmas-robots/bin/tracker agenda today` and send the owner a short, "
+           "cheerful WhatsApp summary of today: meetings and calls with times, reminders, to-dos, things to buy, "
+           "and anything overdue. Keep it under 12 lines.")
+    p = subprocess.run([OPENCLAW, "cron", "add", "--name", "tracker-digest", "--agent", "clawmas", "--cron",
+                        f"{c[1]} {c[0]} * * *", "--tz", str(TZ), "--session", "isolated", "--message", msg, "--announce",
+                        "--channel", "whatsapp", "--to", to, "--light-context", "--timeout-seconds", "180", "--json"],
+                       capture_output=True, text=True, timeout=60)
+    j = json.loads(p.stdout[p.stdout.find("{"):])
+    d["digest"] = j.get("id") or j.get("job", {}).get("id")
+    return {"ok": True, "digest": f"every day at {c[0]:02d}:{c[1]:02d}", "cron_id": d["digest"]}
+
+
+# ------------------------------------------------------------------ main
+def main():
+    ap = argparse.ArgumentParser(prog="tracker", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("cmd")
+    ap.add_argument("args", nargs="*")
+    for f in ("--due", "--remind", "--remind-before", "--with", "--where", "--store", "--notes", "--priority", "--kind",
+              "--status", "--when", "--title", "--every"):
+        ap.add_argument(f)
+    ap.add_argument("--qty", type=float)
+    ap.add_argument("--price", type=float)
+    ap.add_argument("--no-remind", action="store_true")
+    ap.add_argument("--room", action="store_true")
+    a = ap.parse_args()
+    c, x = a.cmd.lower(), a.args
+    out = {"ok": True}
+    if c == "now":
+        out["now"] = now().strftime("%a %d %b %Y %H:%M %Z")
+    elif c == "add":
+        if len(x) < 2:
+            raise ValueError('tracker add <kind> "<title>"')
+        kind = x[0].lower().rstrip("s")
+        kind = {"task": "todo", "to-do": "todo", "buy": "purchase", "shopping": "purchase", "meet": "meeting",
+                "appointment": "meeting", "pay": "bill", "bday": "birthday", "remind": "reminder"}.get(kind, kind)
+        if kind not in KINDS:
+            raise ValueError(f"kind must be one of {KINDS}")
+        with db(write=True) as d:
+            it = {"id": d["next_id"], "kind": kind, "title": " ".join(x[1:]).strip()[:200], "status": "open",
+                  "created": iso(now()), "due": iso(parse_when(a.due)),
+                  "priority": (a.priority or "normal").lower()}
+            it["with"] = getattr(a, "with")
+            for k in ("where", "store", "notes", "every"):
+                if getattr(a, k):
+                    it[k] = getattr(a, k)
+            if a.qty:
+                it["qty"] = a.qty
+            if a.price:
+                it["price"] = a.price
+            if kind == "reminder" and not it["due"] and not a.remind:
+                raise ValueError("a reminder needs --due (when to remind)")
+            lead = parse_lead(a.remind_before) if a.remind_before else None
+            it["remind_at"] = remind_time(it, a.remind, lead, a.no_remind)
+            d["next_id"] += 1
+            d["items"].append(it)
+            it["cron_id"] = schedule(it)
+            out["added"] = brief(it)
+    elif c == "list":
+        with db() as d:
+            out["now"] = now().strftime("%a %d %b %Y %H:%M")
+            out["items"] = [brief(i) for i in select(d, a.kind, a.status or "open", a.when)]
+    elif c == "agenda":
+        with db() as d:
+            out.update(agenda(d, x[0] if x else "today"))
+    elif c == "shopping":
+        with db() as d:
+            shop = select(d, "purchase")
+            out["items"] = [brief(i) for i in shop]
+            out["total"] = sum((i.get("price") or 0) * (i.get("qty") or 1) for i in shop)
+    elif c in ("done", "undo", "cancel", "delete"):
+        with db(write=True) as d:
+            out["changed"] = []
+            for i in x:
+                it = find(d, i)
+                if c == "delete":
+                    unschedule(it)
+                    d["items"].remove(it)
+                    out["changed"].append({"id": it["id"], "deleted": True})
+                    continue
+                it["status"] = {"done": "done", "undo": "open", "cancel": "cancelled"}[c]
+                it[f"{it['status']}_at"] = iso(now())
+                if it["status"] != "open":
+                    unschedule(it)
+                    if c == "done" and it.get("every") and it.get("due"):       # recurring: make the next one
+                        step = {"daily": dt.timedelta(days=1), "weekly": dt.timedelta(days=7), "monthly": dt.timedelta(days=30)}[it["every"]]
+                        nx = dict(it, id=d["next_id"], status="open", created=iso(now()))
+                        nx.pop("done_at", None)
+                        due = dt.datetime.fromisoformat(it["due"]) + step
+                        nx["due"] = iso(due)
+                        if it.get("remind_at"):
+                            nx["remind_at"] = iso(dt.datetime.fromisoformat(it["remind_at"]) + step)
+                        d["next_id"] += 1
+                        d["items"].append(nx)
+                        nx["cron_id"] = schedule(nx)
+                        out.setdefault("next", []).append(brief(nx))
+                else:
+                    it["cron_id"] = schedule(it)
+                out["changed"].append(brief(it))
+    elif c == "edit":
+        with db(write=True) as d:
+            it = find(d, x[0])
+            for k in ("title", "where", "store", "notes", "priority", "kind", "every"):
+                if getattr(a, k):
+                    it[k] = getattr(a, k)
+            if getattr(a, "with"):
+                it["with"] = getattr(a, "with")
+            if a.qty:
+                it["qty"] = a.qty
+            if a.price:
+                it["price"] = a.price
+            if a.due:
+                it["due"] = iso(parse_when(a.due))
+            if a.due or a.remind or a.remind_before or a.no_remind:
+                lead = parse_lead(a.remind_before) if a.remind_before else None
+                it["remind_at"] = remind_time(it, a.remind, lead, a.no_remind)
+                if it["status"] == "open":
+                    it["cron_id"] = schedule(it)
+            out["edited"] = brief(it)
+    elif c == "board":
+        with db() as d:
+            out = board(d, x[0] if x else "week", a.room)
+    elif c == "digest":
+        with db(write=True) as d:
+            out = digest(d, x[0] if x else "08:00")
+    else:
+        raise ValueError(f"unknown command {c!r}; see tracker --help")
+    print(json.dumps(out, indent=1, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, RuntimeError) as e:
+        print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        sys.exit(1)

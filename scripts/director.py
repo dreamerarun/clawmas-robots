@@ -174,6 +174,8 @@ class Director:
             return {"fire": self.fire_on}
         if a == "greeting":
             return self.set_greeting(c.get("text", ""), c.get("sub", ""))
+        if a == "picture":
+            return self.set_picture(c.get("path", ""))
         if a == "camera":
             return self.set_view(c.get("name", "wide"))
         if a == "snapshot":
@@ -297,6 +299,18 @@ class Director:
                 prim.GetAttribute("inputs:file").Set(self.S.Sdf.AssetPath(str(p)))
         self.greeting = {"text": text, "sub": sub, "image": str(p)}
         return {"greeting": self.greeting, "file": str(p)}
+
+    def set_picture(self, path):
+        """Hang an image (e.g. the tracker's board) on the painting. Only images the room's tools made are allowed."""
+        p = Path(path).resolve()
+        if p.suffix.lower() not in (".png", ".jpg", ".jpeg") or not p.is_file() or self.out.resolve() not in p.parents:
+            raise ValueError(f"picture must be a .png/.jpg inside {self.out}")
+        for tex in ("Tex", "TexGlow"):
+            prim = self.S.stage.GetPrimAtPath(f"/World/Looks/Pic_brand_lightbox/{tex}")
+            if prim.IsValid():
+                prim.GetAttribute("inputs:file").Set(self.S.Sdf.AssetPath(str(p)))
+        self.greeting = {"picture": str(p)}
+        return {"picture": str(p)}
 
     # ------------------------------------------------------------------ cameras
     def set_view(self, name):

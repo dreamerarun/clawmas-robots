@@ -36,6 +36,25 @@ Robots: `ducks` (walk/dance/stop), `kiwi` (drive/stop), `wagon` (drive/stop), `r
 `owl` (show/loop/idle), `all` (go/stop). Lights: `auto chase twinkle breathe party off`, plus `star` and `fire`.
 Cameras: `wide low orbit tour tree ducks kiwi wagon owl reachy fireplace greeting`.
 
+## Jingle also keeps your work list
+
+Over the same chat, Jingle is a personal tracker for **to-dos, reminders, meetings, calls, purchases, bills,
+birthdays, events and notes** (`bin/tracker`, skill `work-tracker`):
+
+| You write                                                                 | Jingle does                                                         |
+|---------------------------------------------------------------------------|---------------------------------------------------------------------|
+| "meeting with Arun tomorrow 3pm at the office, buy 2 servos at 1200 from Robu, remind me to pay the internet bill Dec 28 10am" | three `tracker add` calls (meeting, purchase, reminder) and a one-line confirmation per item |
+| "what's on tomorrow?" / "my shopping list"                                | `tracker agenda tomorrow` / `tracker shopping` (with the total)     |
+| "done with the vendor call", "move the review to Friday 11"               | `tracker done 7`, `tracker edit 3 --due 'fri 11:00'`                |
+| "show my list"                                                            | `tracker board week --room`: renders **Santa's list**, hangs it on the painting in the robot room, photographs it, sends the photo |
+| "send me my agenda every morning at 8"                                    | `tracker digest 08:00`, a recurring OpenClaw cron job               |
+
+**Reminders are OpenClaw cron jobs.** When an item has a time, the tracker itself creates a one-shot `openclaw
+cron add --at …` job for the `clawmas` agent. Meetings get a reminder 15 min before, calls 5 min before and events
+30 min before; reminders, to-dos and bills fire at the time given. When the job fires, Jingle wakes up in an isolated
+session and messages you on WhatsApp. Marking an item done, cancelled or deleted removes its job, and editing the
+time reschedules it. Items repeat with `--every daily|weekly|monthly`. Data stays on the machine in `data/tracker.json`.
+
 ## How it works
 
 - **The room** (`scripts/clawmas_scene.py`): a Christmas living room built from NVIDIA SimReady assets with
@@ -59,8 +78,8 @@ WhatsApp messages come from outside, so Jingle can do very little else:
 
 - `tools.allow`: `read` (workspace only), `exec`, `image`, `cron`, `session_status`. Write, edit, browser,
   web and gateway tools are denied.
-- Exec approvals: `security: allowlist`, `askFallback: deny`, and the allowlist holds exactly one binary,
-  `bin/clawmas`.
+- Exec approvals: `security: allowlist`, `askFallback: deny`, and the allowlist holds exactly two binaries,
+  `bin/clawmas` and `bin/tracker`.
 - WhatsApp DMs: `dmPolicy: allowlist` (only the owner's number).
 - The director listens on 127.0.0.1 only. It clamps clip length (20 s), card length (40 s), greeting length (80
   chars) and robot speeds.
@@ -100,8 +119,9 @@ run_sim.sh                       start Isaac Sim with the room and the director
 scripts/clawmas_scene.py         the room, robots, lights, cameras; serve loop
 scripts/director.py              HTTP control API, robot clocks, greeting, cameras, clip/still rendering
 scripts/puppet.py, duck_gait.py  FK puppets and the MicroDuck walking gait
-bin/clawmas                      the one command Jingle may run
-workspace/                       Jingle: AGENTS.md, SOUL.md, IDENTITY.md, TOOLS.md, skills/clawmas-director/SKILL.md
+bin/clawmas                      robot room command (Jingle may run this and bin/tracker, nothing else)
+bin/tracker                      work tracker: items, reminders as OpenClaw cron jobs, agenda, Santa's-list board
+workspace/                       Jingle: AGENTS.md, SOUL.md, IDENTITY.md, TOOLS.md, skills/clawmas-director, skills/work-tracker
 demo/                            how the demo video was recorded (CDP-driven Control UI chat) and edited
 media/music.m4a                  the cards' music (generated, original)
 ```
